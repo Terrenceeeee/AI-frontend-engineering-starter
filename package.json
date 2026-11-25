@@ -1,0 +1,27 @@
+{
+  "name": "pr-sentinel",
+  "version": "0.1.0",
+  "private": true,
+  "packageManager": "pnpm@10.20.0",
+  "engines": {
+    "pnpm": ">=10.0.0 <11"
+  },
+  "scripts": {
+    "dev": "pnpm --parallel --filter @pr-sentinel/api --filter @pr-sentinel/web dev",
+    "dev:web": "pnpm --filter @pr-sentinel/web dev",
+    "dev:api": "pnpm --filter @pr-sentinel/api dev",
+    "build": "pnpm -r build",
+    "lint": "pnpm -r lint",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "pnpm -r test",
+    "infra:up": "docker compose up -d",
+    "infra:down": "docker compose down",
+    "infra:logs": "docker compose logs -f",
+    "prisma:generate": "pnpm --filter @pr-sentinel/api prisma:generate",
+    "prisma:validate": "pnpm --filter @pr-sentinel/api prisma:validate"
+  },
+  "devDependencies": {
+    "prettier": "3.6.2"
+  }
+}
