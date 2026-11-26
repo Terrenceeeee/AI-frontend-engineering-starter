@@ -9,3 +9,4 @@ coverage/
 .idea/
 .vscode/
 apps/api/src/generated/prisma/
+.pnpm-store
