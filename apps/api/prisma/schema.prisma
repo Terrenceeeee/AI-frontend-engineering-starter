@@ -3,8 +3,188 @@ generator client {
 }
 
 datasource db {
-  provider = "mysql"
-  url      = env("DATABASE_URL")
+  provider          = "mysql"
+  url               = env("DATABASE_URL")
+  shadowDatabaseUrl = env("SHADOW_DATABASE_URL")
 }
 
-// Business models are intentionally introduced in Phase 2.
+enum UserRole {
+  USER
+  ADMIN
+}
+
+enum ReviewTaskStatus {
+  PENDING
+  QUEUED
+  RUNNING
+  SUCCEEDED
+  FAILED
+  CANCELLED
+}
+
+enum AgentRunStatus {
+  PENDING
+  RUNNING
+  SUCCEEDED
+  FAILED
+  CANCELLED
+  TIMED_OUT
+}
+
+enum AgentEventType {
+  RUN_STARTED
+  RUN_COMPLETED
+  RUN_FAILED
+  STEP_STARTED
+  STEP_COMPLETED
+  LLM_REQUESTED
+  LLM_RESPONDED
+  TOOL_CALLED
+  TOOL_COMPLETED
+  TOOL_FAILED
+  CHECKPOINT_SAVED
+}
+
+enum FindingSeverity {
+  INFO
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum FindingCategory {
+  SECURITY
+  BUG
+  PERFORMANCE
+  QUALITY
+  MAINTAINABILITY
+}
+
+model User {
+  id           String   @id @default(uuid()) @db.Char(36)
+  email        String   @unique @db.VarChar(255)
+  passwordHash String   @map("password_hash") @db.VarChar(255)
+  displayName  String   @map("display_name") @db.VarChar(100)
+  role         UserRole @default(USER)
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  reviewTasks ReviewTask[]
+
+  @@map("users")
+}
+
+model ReviewTask {
+  id                String           @id @default(uuid()) @db.Char(36)
+  userId            String           @map("user_id") @db.Char(36)
+  prUrl             String           @map("pr_url") @db.VarChar(2048)
+  repositoryOwner   String           @map("repository_owner") @db.VarChar(100)
+  repositoryName    String           @map("repository_name") @db.VarChar(100)
+  pullRequestNumber Int              @map("pull_request_number")
+  title             String?          @db.VarChar(500)
+  status            ReviewTaskStatus @default(PENDING)
+  currentRunId      String?          @map("current_run_id") @db.Char(36)
+  failureReason     String?          @map("failure_reason") @db.Text
+  cancelRequestedAt DateTime?        @map("cancel_requested_at")
+  createdAt         DateTime         @default(now()) @map("created_at")
+  updatedAt         DateTime         @updatedAt @map("updated_at")
+  completedAt       DateTime?        @map("completed_at")
+
+  user    User           @relation(fields: [userId], references: [id], onDelete: Restrict)
+  runs    AgentRun[]
+  reports ReviewReport[]
+
+  @@index([userId, createdAt])
+  @@index([status, createdAt])
+  @@index([repositoryOwner, repositoryName, pullRequestNumber])
+  @@map("review_tasks")
+}
+
+model AgentRun {
+  id            String         @id @default(uuid()) @db.Char(36)
+  reviewTaskId  String         @map("review_task_id") @db.Char(36)
+  attempt       Int            @default(1)
+  status        AgentRunStatus @default(PENDING)
+  currentStep   Int            @default(0) @map("current_step")
+  maxSteps      Int            @default(12) @map("max_steps")
+  tokenBudget   Int            @default(50000) @map("token_budget")
+  tokensUsed    Int            @default(0) @map("tokens_used")
+  estimatedCost Decimal        @default(0) @map("estimated_cost") @db.Decimal(12, 6)
+  checkpoint    Json?
+  errorCode     String?        @map("error_code") @db.VarChar(100)
+  errorMessage  String?        @map("error_message") @db.Text
+  startedAt     DateTime?      @map("started_at")
+  finishedAt    DateTime?      @map("finished_at")
+  createdAt     DateTime       @default(now()) @map("created_at")
+  updatedAt     DateTime       @updatedAt @map("updated_at")
+
+  reviewTask ReviewTask    @relation(fields: [reviewTaskId], references: [id], onDelete: Cascade)
+  events     AgentEvent[]
+  report     ReviewReport?
+
+  @@unique([reviewTaskId, attempt])
+  @@index([reviewTaskId, status])
+  @@map("agent_runs")
+}
+
+model AgentEvent {
+  id        BigInt         @id @default(autoincrement())
+  runId     String         @map("run_id") @db.Char(36)
+  sequence  Int
+  type      AgentEventType
+  step      Int?
+  payload   Json?
+  createdAt DateTime       @default(now()) @map("created_at")
+
+  run AgentRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+  @@unique([runId, sequence])
+  @@index([runId, id])
+  @@map("agent_events")
+}
+
+model ReviewReport {
+  id               String   @id @default(uuid()) @db.Char(36)
+  reviewTaskId     String   @map("review_task_id") @db.Char(36)
+  runId            String   @unique @map("run_id") @db.Char(36)
+  summary          String   @db.Text
+  overallScore     Int      @map("overall_score")
+  findingCount     Int      @default(0) @map("finding_count")
+  model            String?  @db.VarChar(100)
+  promptTokens     Int      @default(0) @map("prompt_tokens")
+  completionTokens Int      @default(0) @map("completion_tokens")
+  estimatedCost    Decimal  @default(0) @map("estimated_cost") @db.Decimal(12, 6)
+  createdAt        DateTime @default(now()) @map("created_at")
+
+  reviewTask ReviewTask      @relation(fields: [reviewTaskId], references: [id], onDelete: Cascade)
+  run        AgentRun        @relation(fields: [runId], references: [id], onDelete: Cascade)
+  findings   ReviewFinding[]
+
+  @@index([reviewTaskId, createdAt])
+  @@map("review_reports")
+}
+
+model ReviewFinding {
+  id          String          @id @default(uuid()) @db.Char(36)
+  reportId    String          @map("report_id") @db.Char(36)
+  severity    FindingSeverity
+  category    FindingCategory
+  title       String          @db.VarChar(255)
+  description String          @db.Text
+  filePath    String          @map("file_path") @db.VarChar(1024)
+  startLine   Int?            @map("start_line")
+  endLine     Int?            @map("end_line")
+  codeSnippet String?         @map("code_snippet") @db.Text
+  suggestion  String?         @db.Text
+  ruleId      String?         @map("rule_id") @db.VarChar(100)
+  confidence  Decimal         @db.Decimal(5, 4)
+  evidence    Json?
+  createdAt   DateTime        @default(now()) @map("created_at")
+
+  report ReviewReport @relation(fields: [reportId], references: [id], onDelete: Cascade)
+
+  @@index([reportId, severity])
+  @@index([category])
+  @@map("review_findings")
+}
