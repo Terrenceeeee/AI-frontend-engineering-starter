@@ -11372,3 +11372,56 @@ npx prisma studio
 ```
 
 也可以安装插件，就不用来回切界面了
+
+# 附：Prisma
+
+一个面向TS/node.js的**类型安全ORM(对象映射工具)**，操作数据库专用的，不用在手写大量的原始SQL，用它定义数据模（`schema.prisma`），自动生成 TypeScript 类型 + 数据库查询客户端（Prisma Client）。
+你之前写的 `enum UserRole`、数据表结构就是写在 `schema.prisma` 里。
+
+1. **Prisma Schema（schema.prisma）**：模型定义文件，描述表、字段、枚举、关系
+2. **Prisma Client**：自动生成的 TS 客户端，代码里直接调用查库，自带类型提示
+3. **Prisma Migrate**：迁移工具，管理数据库表结构变更（新增字段、改表、删字段）
+   对比：
+   原生 SQL：自己写 `SELECT * FROM user`
+   Prisma：`prisma.user.findMany()`，TS 自动校验字段，写错直接报红
+
+## 常用命令：
+
+```bash
+# 1.初始化prisma(新项目第一次用)
+npx prisma init
+
+# 2.根据schema.prisma生成迁移文件，同步到数据库(常用)
+npx prisma migrate dev --name xxx
+# --name 是这次迁移的名字，比如 init、add_task_table
+# 做两件事：
+# ① 在 prisma/migrations 下生成记录SQL版本的迁移文件夹
+# ② 自动生成 Prisma Client
+# ⚠️ 这个命令【需要影子库 SHADOW_DATABASE_URL】，就是刚才你看到那个变量
+
+# 3.只生成Prisma Clientschema改了，不想跑迁移时单独执行）
+npx prisma generate
+# 把schema翻译成带类型的查询代码，供你TS代码里import { PrismaClient }使用
+
+# 4.可视化面板，改/看数据
+npx prisma studio
+
+# 5. 重置整个数据库
+npx prisma migrate reset
+
+# 6.拉去现有的数据库结构，反向生成schema（已有老数据库的时候用，反向工程）
+npx prisma db pull
+
+# 7. 将schema直接同步到库，不生成迁移文件（适合原型快速测试，不推荐生产）
+npx prisma db push
+
+# 8. 查看数据库连接、环境检查
+npx prisma db pull
+npx prisma validate # 校验schema语法有没有错误
+
+# 9. 格式化 schema.prisma
+npx prisma format
+
+# 生产环境执行迁移，不会询问、不会重置数据
+npx prisma migrate deploy
+```
