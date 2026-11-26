@@ -11288,6 +11288,87 @@ function xxx(param1, param2 = 0) {
 }
 ```
 
+# 附：VS CODE中在终端操作数据库（MySQL/Docker）的常用代码
+
+## docker-compose.yml(MySQL专用常用模板)
+
+```yaml
+version: '3.8' //可变
+services:
+  mysql:
+    image: mysql:8.0  //可变
+    container_name: ai-pr-mysql //可变
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: root123456 //可变
+      MYSQL_DATABASE: ai_pr //可变
+      MYSQL_USER: ai_pr_user //可变
+      MYSQL_PASSWORD: ai_pr_pass //可变
+    ports:
+      - "3306:3306" //可变
+    volumes:
+      - mysql_data:/var/lib/mysql
+    command:
+      --default-authentication-plugin=mysql_native_password
+      --character-set-server=utf8mb4
+      --collation-server=utf8mb4_unicode_ci
+volumes:
+  mysql_data:
 ```
 
+特点：
+
+- 自带 utf8mb4（支持 emoji）
+- 兼容 Prisma（mysql_native_password，不会报密码插件错误）
+- 自动建库 `ai_pr`、普通业务账号（不建议一直用 root 连 prisma！）
+
+## .env模板(Prisma用)(放在根目录下，一般的老项目的里面只有API`VITE_API_BASE_URL=http://localhost:3000/api`这样的)
+
+```env
+# Prisma 主库
+DATABASE_URL="mysql://ai_pr_user:ai_pr_pass@localhost:3306/ai_pr"
+# Prisma 迁移影子库（必加！prisma migrate 要用）
+SHADOW_DATABASE_URL="mysql://ai_pr_user:ai_pr_pass@localhost:3306/ai_pr_shadow"
 ```
+
+## VSCode终端中常用的命令模板
+
+```bash
+# 启动容器(后台)
+docker compose up -d
+# 停容器(保留数据)
+docker compose down
+# 停容器+删除数据卷【重置数据库！清所有数据，解决1045密码报错神器】
+dockers compose down -v
+# 进入mysql数据端(推荐用业务账号，不用root)
+docker compose exec mysql mysql -uai_pr_user -p
+# root账号进入mysql
+docker compose exec mysql mysql -uroot -proot123456
+
+# prisma迁移
+npx prisma migrate dev --name init
+
+# 生成prisma client
+npx prisma generate
+
+# 打开prisma studio可视化面板
+npx prisma studio
+```
+
+## 一劳永逸的做法:把这些命令设置一个快捷的代号 使用pnpm运行，写入package.json中
+
+```json
+{
+  "scripts": {
+    "db:up": "docker compose up -d",
+    "db:down": "docker compose down",
+    "db:reset": "docker compose down -v && docker compose up -d",
+    "db:cli": "docker compose exec mysql mysql -uai_pr_user -p",
+    "prisma:migrate": "npx prisma migrate dev",
+    "prisma:gen": "npx prisma generate",
+    "prisma:studio": "npx prisma studio"
+  }
+}
+```
+
+也可以安装插件，就不用来回切界面了
