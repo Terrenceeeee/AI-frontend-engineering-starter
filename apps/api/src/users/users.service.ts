@@ -6,6 +6,12 @@ import { Prisma, User } from '@prisma/client';
 // 导入我们自己封装好的 Prisma 数据库服务（之前那段继承PrismaClient的类）
 import { PrismaService } from '../database/prisma.service';
 
+export interface CreateUserInput {
+  email: string;
+  passwordHash: string;
+  displayName: string;
+}
+
 // Injectable：标记这个类是 Nest 的可注入 Provider，控制器/其他服务可以依赖注入它
 @Injectable()
 export class UsersService {
@@ -17,31 +23,19 @@ export class UsersService {
    * @param input 传入对象：邮箱、加密后的密码、展示昵称
    * @returns 返回数据库新建出来的 User 对象
    */
-  async createUser(input: {
-    email: string;
-    passwordHash: string;
-    displayName: string;
-  }): Promise<User> {
+  async createUser(input: CreateUserInput): Promise<User> {
     // 先根据邮箱去查，看这个邮箱有没有已经注册的用户
-    const existingUser = await this.findByEmail(input.email);
-
-    // 如果查到存在用户
-    if (existingUser) {
-      // 抛出 409 Conflict 异常，Nest会自动返回前端：邮箱已被注册
-      throw new ConflictException('Email is already registered');
+    try {
+      return await this.prisma.user.create({
+        data: input,
+      });
+    } catch (error: unknown) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+        throw new ConflictException('Email is already registered');
+      }
+      throw error;
     }
-
-    // 调用 prisma 新增一条 user 记录
-    return this.prisma.user.create({
-      // data：要插入数据库的字段数据
-      data: {
-        email: input.email,
-        passwordHash: input.passwordHash, // 注意！这里存的是哈希，绝对不是明文密码
-        displayName: input.displayName,
-      },
-    });
   }
-
   /**
    * 根据邮箱查询单个用户
    * @param email 用户邮箱
