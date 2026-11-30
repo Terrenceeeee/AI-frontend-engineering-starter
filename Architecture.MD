@@ -9800,6 +9800,25 @@ declare module "*.vue" {
 
 # 附：Git提交信息规范
 
+常用的Git终端指令
+
+```bash
+git init
+git add .
+git commit -m
+git diff
+git pull
+git push -u origin 分支名//第一次推送新分支
+git branch
+git brance feature/login //创建新分支
+git switch feature/login //切换到xxx分支
+# 添加远程仓库
+git remote add origin git@github.com:xxx/xxx.git
+
+# 修改远程地址（https 换 ssh 常用）
+git remote set-url origin git@github.com:xxx/xxx.git
+```
+
 ## 1.type 类型（必须）
 
 ```text
@@ -11425,3 +11444,5 @@ npx prisma format
 # 生产环境执行迁移，不会询问、不会重置数据
 npx prisma migrate deploy
 ```
+
+同时要记得Prisma命令要在指定正确的目录内执行一般是后端的目录里
