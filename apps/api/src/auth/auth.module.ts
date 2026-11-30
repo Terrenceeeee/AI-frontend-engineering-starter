@@ -1,20 +1,42 @@
-// 导入 Nest 的模块装饰器 @Module
 import { Module } from '@nestjs/common';
-// 导入用户模块（UsersModule），AuthService 依赖里面的 UsersService
+// 读取.env环境变量的配置服务
+import { ConfigService } from '@nestjs/config';
+// Jwt模块，用来提供JwtService（签发、校验token）
+import { JwtModule } from '@nestjs/jwt';
+// 导入用户模块
 import { UsersModule } from '../users/users.module';
 // 导入认证控制器
 import { AuthController } from './auth.controller';
-// 导入认证业务服务
+// 导入认证服务
 import { AuthService } from './auth.service';
 
-// 定义 AuthModule 认证模块
 @Module({
-  // imports：导入其他模块，拿到对方暴露出来的 Provider
-  // 因为 AuthService 要用 UsersService，UsersService 在 UsersModule 里面，所以导入 UsersModule
-  imports: [UsersModule],
-  // controllers：当前模块拥有的控制器，放路由
+  imports: [
+    // 导入用户模块，这样AuthService可以注入UsersService
+    UsersModule,
+    // ✅ 异步注册JwtModule（这里就是新增的核心）
+    JwtModule.registerAsync({
+      // 把ConfigService注入到工厂函数里面
+      inject: [ConfigService],
+      // 工厂函数：运行时读取环境变量，返回JWT配置
+      useFactory: (configService: ConfigService) => {
+        // 从.env读取JWT_SECRET
+        const secret = configService.get<string>('JWT_SECRET');
+        // 强制校验：如果环境变量没配，直接启动时报错，防止隐患
+        if (!secret) {
+          throw new Error('JWT_SECRET is not configured');
+        }
+        // 返回JWT配置：密钥 + 默认过期时间
+        return {
+          secret,
+          signOptions: {
+            expiresIn: '1h',
+          },
+        };
+      },
+    }),
+  ],
   controllers: [AuthController],
-  // providers：当前模块的服务提供者（可以被注入的 service）
   providers: [AuthService],
 })
 export class AuthModule {}

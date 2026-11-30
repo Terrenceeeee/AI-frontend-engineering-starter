@@ -5,7 +5,8 @@ import { ZodValidationPipe } from '../common/pipes/zod-validation.pipe';
 // 导入注册的zod校验规则和自动推导出来的DTO类型
 import { registerSchema, RegisterDto } from './dto/register.dto';
 // 导入AuthService业务服务、返回值类型
-import { AuthService, AuthUserResponse } from './auth.service';
+import { AuthService, AuthUserResponse, LoginResponse } from './auth.service';
+import { loginSchema, LoginDto } from './dto/login.dto';
 
 // 控制器路由前缀：所有接口路径都是 /auth/xxx
 @Controller('auth')
@@ -24,5 +25,10 @@ export class AuthController {
   ): Promise<AuthUserResponse> {
     // 直接调用authService的注册方法，把校验好的数据传进去，返回脱敏用户信息
     return this.authService.register(input);
+  }
+  @Post('login')
+  @HttpCode(HttpStatus.OK)
+  login(@Body(new ZodValidationPipe(loginSchema)) input: LoginDto): Promise<LoginResponse> {
+    return this.authService.login(input);
   }
 }
