@@ -119,3 +119,7 @@ email                 password_hash
 phase23@example.com   $argon2id$v=19$m=65536,t=
 password类型必须是$argon2id$
 ```
+
+用户登录并签发JWT(**JWT = JSON Web Token**，是登录成功后发给前端的一张「加密身份小票」,分为三部分：header(算法类型)/payload(身份信息/不可以放密码)/signature(签名))：
+
+- 在根目录
