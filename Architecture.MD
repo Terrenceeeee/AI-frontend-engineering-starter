@@ -11446,3 +11446,64 @@ npx prisma migrate deploy
 ```
 
 同时要记得Prisma命令要在指定正确的目录内执行一般是后端的目录里
+
+# 附：使用Docker将本地的项目展示给他人
+
+**把项目代码、`compose.yaml`、环境变量示例和数据库迁移文件给别人，对方就能重建运行环境**
+但先说明：目前你的 compose.yaml 只启动 MySQL、Redis、Qdrant，前端和 API 仍需要用 pnpm 启动，还不是“一条 Docker 命令启动整个项目”。
+
+最推荐通过 GitHub 交付：
+
+1. 提交项目代码和这些配置文件：
+   - compose.yaml
+   - 根目录 .env.example
+   - apps/api/.env.example
+   - apps/web/.env.example
+   - apps/api/prisma/migrations/
+   - pnpm-lock.yaml
+   - README.md
+     不要提交真实 .env、密钥或数据库数据。
+2. 对方先安装 Git、Node.js、pnpm 和 Docker Desktop。
+3. 对方在 PowerShell 执行：
+
+```bash
+git clone https://github.com/Terrenceeeee/AI-PR.git
+cd AI-PR
+
+Copy-Item .env.example .env
+Copy-Item apps/api/.env.example apps/api/.env
+Copy-Item apps/web/.env.example apps/web/.env
+```
+
+然后编辑 apps/api/.env，设置**自己的 JWT_SECRET**需要模型审核或访问私有仓库时，再**填写自己的模型密钥和 GitHub Token**
+
+4. 在克隆下来的 AI-PR 根目录继续执行：
+
+```bash
+pnpm install
+docker compose up -d
+pnpm prisma:generate
+pnpm db:migrate
+pnpm dev
+```
+
+其中：
+
+```bash
+命令	作用
+pnpm install	安装前后端依赖
+docker compose up -d	下载镜像并启动三个基础服务
+pnpm prisma:generate	生成 Prisma 数据库客户端
+pnpm db:migrate	在对方的新数据库里创建业务表
+pnpm dev	启动前端和后端
+```
+
+最后访问：
+
+```http
+http://localhost:5173
+```
+
+对方会得到一个全新的数据库，需要自行注册账号，本机的账号和审核历史不会自动过去。 面试展示通常采用这种方式，不需要复制数据库。
+
+如果想让别人只安装 Docker、执行 docker compose up --build 就启动整个项目，还需要补上 API Dockerfile、前端 Dockerfile 和对应 Compose 服务。
