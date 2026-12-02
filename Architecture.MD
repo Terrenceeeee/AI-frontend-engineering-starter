@@ -11507,3 +11507,97 @@ http://localhost:5173
 对方会得到一个全新的数据库，需要自行注册账号，本机的账号和审核历史不会自动过去。 面试展示通常采用这种方式，不需要复制数据库。
 
 如果想让别人只安装 Docker、执行 docker compose up --build 就启动整个项目，还需要补上 API Dockerfile、前端 Dockerfile 和对应 Compose 服务。
+
+# 附：Nginx
+
+是个Web服务器和反向代理服务器，`负责接受浏览器的HTTP请求，再根据请求类型决定如何处理`
+
+- 可以提供静态资源(HTML,CSS,JS)等文件直接发给浏览器
+- 反向代理：把某些请求转发给后端应用，比如：NestJS
+- 负载均衡：把请求分配给多个后端实例
+- 处理TLS，缓存和连接管理：常见于线上部署
+  ![alt text](<screenshots/Screenshot 2026-12-02 144708.png>)
+
+在这个项目中Nginx就是起到了前两个的功能，**提供 Vue 构建后的静态页面，并把 /api/ 请求转发给 NestJS API，既不是NestJS,要不调配数据库也不操作数据库**
+这种的一般都是Compose把宿主机的8080端口号映射到来了Nginx容器的80端口，因此浏览器访问的`http://localhost:8080`,实际上是链接Web容器中的Nginx,而非直接链接API
+Nginx配置文件在自己的`nignx.conf`文件中，而他的Web镜像则在**定义外部容器的`Dockerfile`文件中申明**：
+
+```BASH
+# 基础镜像：使用 nginx 1.28 的 alpine 精简镜像
+FROM nginx:1.28-alpine
+
+# 把项目里的 nginx 配置文件，复制到容器内 nginx 的配置目录，覆盖默认配置
+# /etc/nginx/conf.d/default.conf 是 nginx 加载站点配置的地方
+COPY apps/web/nginx.conf /etc/nginx/conf.d/default.conf
+
+# --from=build 表示：从【前面定义的 build 阶段】拿文件（多阶段构建）
+# 把 build 阶段打包出来的前端 dist 产物（html/js/css）复制到 nginx 的静态资源目录
+# /usr/share/nginx/html 就是 nginx 默认读取静态网页的文件夹
+COPY --from=build /app/apps/web/dist /usr/share/nginx/html
+
+# 声明容器对外暴露80端口（仅文档标记，不会真正开放端口）
+EXPOSE 80
+
+```
+
+`访问页面时`:
+
+- 浏览器请求 `http://localhost:8080/`
+- Nginx 从 /usr/share/nginx/html 提供构建好的前端文件，配置见 nginx.conf:2-5。
+- 浏览器加载 HTML、JavaScript、CSS 等静态资源。
+
+`调用 API 时`:
+前端 Axios 在 Docker 构建时使用 /api 作为 API 基础地址；本地开发时则默认使用`http://localhost:3000/api`
+
+以登录请求为例：
+
+- 浏览器向 `http://localhost:8080/api/auth/login` 发请求，域名和端口与前端页面相同。
+- Nginx 匹配 nginx.conf:7-13 中的 location /api/，将请求转发到 http://api:3000。
+- 这里的 api 是 Compose 网络里的服务名，Docker 会在容器网络中解析它；它不是浏览器要访问的公网域名。
+- NestJS 收到 /api/auth/login 后处理登录。项目 API 设置了全局 /api 路由前缀。
+- API 响应返回 Nginx，再由 Nginx 返回浏览器。
+- 配置中的 proxy_pass http://api:3000; 没有额外写 URI 路径，所以会把原请求路径继续传给 API，不会把 /api 删除。这个细节很重要：当前前端请求包含 /api，后端也以 /api 作为全局前缀，两边正好匹配。
+
+## 需要的原因：有了Nginx前端就只需请求相对路径`/api/..`了，不必知道API容器地址，浏览器也不需要直接访问API容器端口，对于当前 Compose 配置，API 的 3000 端口没有映射到宿主机，而是只供 Compose 网络中的服务访问
+
+## 写法规范
+
+```nginx
+# apps/web/nginx.conf
+server {
+    listen 80;
+    server_name _;
+    root /usr/share/nginx/html;
+    index index.html;
+
+    # 前端单页路由兜底
+    location / {
+        try_files $uri $uri/ /index.html;
+    }
+
+    # API请求转发到 Nest 后端服务（compose中的api服务，端口3000）
+    location ^~ /api {
+        proxy_pass http://api:3000;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
+    # 静态资源缓存
+    location ~* \.(js|css|png|jpg|jpeg|gif|ico|svg)$ {
+        expires 7d;
+        add_header Cache-Control "public";
+    }
+}
+
+```
+
+## 校验命令（写完配置一定要校验）
+
+```bash
+# 本地校验配置语法
+nginx -t
+# 在docker容器内校验
+docker compose exec web nginx -t
+```
