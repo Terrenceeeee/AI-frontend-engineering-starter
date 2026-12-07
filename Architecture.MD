@@ -11601,3 +11601,32 @@ nginx -t
 # 在docker容器内校验
 docker compose exec web nginx -t
 ```
+
+# 附：JSON清洗
+
+LLM输出会带着很多他在思考中出现的东西，这时候就需要进行JSON清洗来保证LLM的正常输出，他在Thinking中可能会输出的内容：
+
+- 外面包一层 markdown 代码块
+- 前后多出多余文字、注释、换行
+- 有 trailing comma（最后一个属性后面多逗号）
+- 有控制字符、奇怪转义、中文乱码
+
+这些直接丢给 `JSON.parse` 会直接报错
+清洗会做的事情：
+
+- 去掉Markdown的标记，删掉这些注释类的标识
+- 去掉{}这些修饰，只保留最外层的JSON对象
+- 提出模型额外输出的解释文字
+- 部分场景的修复语法问题
+- 去掉某些不可见无意义的文字/字符
+
+````ts
+function cleanJson(rawText: string): string {
+  // 去掉 ```json 标记
+  let str = rawText.replace(/```json\s*|\s*```/g, "");
+  // 提取从 { 到 } 的主体
+  const match = str.match(/\{[\s\S]*\}/);
+  if (!match) throw new Error("cannot extract json");
+  return match[0];
+}
+````
